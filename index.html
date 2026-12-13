@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>路線最佳化｜TSP 演算法競賽</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#0c1222;color:#e2e8f0}
+header{padding:18px 16px 6px;max-width:1100px;margin:auto}h1{margin:0;font-size:1.7rem}.sub{color:#94a3b8;line-height:1.6}
+main{max-width:1100px;margin:auto;padding:12px 16px 24px;display:grid;gap:14px}
+.card{background:#16203a;border:1px solid #26365e;border-radius:14px;padding:14px}
+.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+button{background:#26365e;color:#fff;border:1px solid #3b5288;border-radius:9px;padding:9px 12px;font-size:.98rem;cursor:pointer}
+button.on{background:#7c3aed;border-color:#a78bfa}button:active{transform:scale(.97)}
+label{color:#cbd5e1}input[type=range]{accent-color:#a78bfa;min-width:130px}
+canvas{width:100%;height:auto;display:block;border-radius:10px;background:#08101f;touch-action:manipulation}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:860px){.grid{grid-template-columns:1.3fr 1fr}}
+table{width:100%;border-collapse:collapse;font-size:.95rem}th,td{padding:7px 6px;text-align:right;border-bottom:1px solid #26365e}
+th:first-child,td:first-child{text-align:left}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}
+.legend{color:#94a3b8;font-size:.92rem;line-height:1.7}.note{color:#fbbf24;line-height:1.6}
+footer{max-width:1100px;margin:auto;padding:0 16px 30px;color:#94a3b8;font-size:.88rem;line-height:1.7}
+h2{margin:.2em 0 .6em;font-size:1.1rem}.best{color:#4ade80;font-weight:700}
+</style></head><body>
+<header><h1>🧭 路線最佳化（TSP）</h1>
+<p class="sub">旅行推銷員問題：走遍所有城市再回到起點，怎樣最短？四種<b>啟發式演算法</b>同場競賽——最近鄰居、2-opt、模擬退火、基因演算法。城市越多，最佳解越難找（這是 NP-hard 問題），啟發式能在合理時間內找到「夠好」的路線，但<b>不保證最佳解</b>。</p></header>
+<main>
+<section class="card"><div class="controls">
+<label>城市數 <input id="rngN" type="range" min="5" max="60" value="20"> <b id="nVal">20</b></label>
+<button id="btnRandom">🎲 隨機城市</button>
+<button id="btnTaiwan">🇹🇼 台灣城市預設</button>
+<button id="btnClear">🧹 清除（點地圖加城市）</button>
+<button id="btnRun" class="on">▶ 開始競賽</button>
+<button id="btnStep">⏭ 單步</button>
+<button id="btnResetRace">↺ 重置競賽</button>
+<label>速度 <input id="rngSpeed" type="range" min="1" max="10" value="4"> <b id="speedVal">4</b>×</label>
+</div>
+<p class="legend">點按地圖空白處可新增城市（上限 60 個）；新增／清除後競賽自動重置。距離為平面歐氏距離（示意單位），台灣預設以經緯度約略投影，僅供示意、非實際道路距離。</p></section>
+
+<div class="grid">
+<section class="card"><h2>路線圖（目前最佳路線加粗顯示）</h2>
+<canvas id="cv" width="760" height="620"></canvas>
+<p class="legend" id="status">準備就緒。</p></section>
+
+<section style="display:grid;gap:14px;align-content:start">
+<section class="card"><h2>🏁 競賽成績</h2>
+<table><thead><tr><th>演算法</th><th>路線長度</th><th>與最佳差距</th><th>狀態</th></tr></thead>
+<tbody id="tbody"></tbody></table>
+<p class="legend" id="boundInfo"></p></section>
+<section class="card"><h2>長度比較圖</h2>
+<canvas id="cvChart" width="520" height="300"></canvas>
+<p class="legend">長條越短越好。最近鄰居快但粗糙；2-opt 修掉交叉；模擬退火與基因演算法用隨機搜尋跳出局部最佳——但跑多久、運氣如何，都影響結果。</p></section>
+</section>
+</div>
+
+<section class="card"><h2>四種演算法在做什麼？</h2>
+<p class="legend"><b>最近鄰居（NN）</b>：每次去最近的未訪城市。極快，但常在最後被迫長途折返。<br>
+<b>2-opt</b>：反覆找兩條邊交叉／可改善的片段並反轉，直到沒有單次交換能變短（局部最佳）。<br>
+<b>模擬退火（SA）</b>：隨機交換城市順序；變好就接受，變差也以隨溫度下降的機率接受，藉此跳出局部最佳。<br>
+<b>基因演算法（GA）</b>：一群路線互相交配（OX 順序交配）＋突變，適者生存、逐代演化。</p>
+<p class="note">⚠️ 誠實標示：以上皆為啟發式方法，不保證找到最佳解。頁面顯示的「下界」為最小生成樹（MST）長度——真最佳解必 ≥ 此值，可用來約略評估目前最佳路線離最佳解最多差多少（模型估計）。</p></section>
+</main>
+<footer>免責聲明：本網站為非營利教育／資訊用途的互動示意。距離為平面直線距離（示意），不考慮道路、交通與地形；台灣城市位置為約略投影，不可用於實際行程規劃。</footer>
+
+<script>
+"use strict";
+/* ===== TSP core ===== */
+function mulberry32(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
+function tourLength(cities,tour){
+  if(!tour||tour.length<2)return 0;
+  var s=0;
+  for(var i=0;i<tour.length;i++)s+=dist(cities[tour[i]],cities[tour[(i+1)%tour.length]]);
+  return s;
+}
+function isPermutation(tour,n){
+  if(!tour||tour.length!==n)return false;
+  var seen={};
+  for(var i=0;i<n;i++){var v=tour[i];if(v<0||v>=n||seen[v])return false;seen[v]=true;}
+  return true;
+}
+function nearestNeighbor(cities,start){
+  var n=cities.length;if(!n)return[];
+  start=(start==null?0:start%n);
+  var visited=new Array(n).fill(false),tour=[start];visited[start]=true;
+  var cur=start;
+  for(var k=1;k<n;k++){
+    var best=-1,bestD=Infinity;
+    for(var j=0;j<n;j++){if(visited[j])continue;var d=dist(cities[cur],cities[j]);if(d<bestD){bestD=d;best=j;}}
+    tour.push(best);visited[best]=true;cur=best;
+  }
+  return tour;
+}
+function twoOptImproveOnce(cities,tour){
+  // find first improving 2-opt reversal; apply and return true
+  var n=tour.length;
+  for(var i=0;i<n-1;i++)for(var j=i+2;j<n;j++){
+    if(i===0&&j===n-1)continue;
+    var a=cities[tour[i]],b=cities[tour[i+1]],c=cities[tour[j]],d=cities[tour[(j+1)%n]];
+    var before=dist(a,b)+dist(c,d),after=dist(a,c)+dist(b,d);
+    if(after<before-1e-9){
+      var seg=tour.slice(i+1,j+1).reverse();
+      for(var k=0;k<seg.length;k++)tour[i+1+k]=seg[k];
+      return true;
+    }
+  }
+  return false;
+}
+function twoOpt(cities,tour,maxPasses){
+  var t=tour.slice(),passes=0,limit=maxPasses||10000;
+  while(passes<limit&&twoOptImproveOnce(cities,t))passes++;
+  return t;
+}
+function simulatedAnnealing(cities,startTour,iters,seed){
+  var rnd=mulberry32(seed==null?12345:seed);
+  var n=cities.length;
+  var cur=startTour.slice(),curLen=tourLength(cities,cur);
+  var best=cur.slice(),bestLen=curLen;
+  iters=iters||20000;
+  var T0=Math.max(1,curLen*0.02),T1=T0*0.0005;
+  for(var it=0;it<iters&&n>3;it++){
+    var T=T0*Math.pow(T1/T0,it/iters);
+    var i=1+Math.floor(rnd()*(n-1)),j=1+Math.floor(rnd()*(n-1));
+    if(i===j)continue;
+    if(i>j){var tmp=i;i=j;j=tmp;}
+    // reverse segment i..j (2-opt move) with delta evaluation via full length (n<=60, fine)
+    var cand=cur.slice();
+    var seg=cand.slice(i,j+1).reverse();
+    for(var k=0;k<seg.length;k++)cand[i+k]=seg[k];
+    var candLen=tourLength(cities,cand);
+    var delta=candLen-curLen;
+    if(delta<0||rnd()<Math.exp(-delta/Math.max(T,1e-9))){
+      cur=cand;curLen=candLen;
+      if(curLen<bestLen){best=cur.slice();bestLen=curLen;}
+    }
+  }
+  return best;
+}
+function orderCrossover(p1,p2,rnd){
+  var n=p1.length;
+  var a=Math.floor(rnd()*n),b=Math.floor(rnd()*n);
+  if(a>b){var t=a;a=b;b=t;}
+  var child=new Array(n).fill(-1),used={};
+  for(var i=a;i<=b;i++){child[i]=p1[i];used[p1[i]]=true;}
+  var pos=(b+1)%n;
+  for(var k=0;k<n;k++){
+    var gene=p2[(b+1+k)%n];
+    if(!used[gene]){child[pos]=gene;used[gene]=true;pos=(pos+1)%n;}
+  }
+  return child;
+}
+function geneticAlgorithm(cities,opts){
+  opts=opts||{};
+  var popSize=opts.popSize||40,gens=opts.generations||120,seed=opts.seed==null?999:opts.seed;
+  var rnd=mulberry32(seed),n=cities.length;
+  if(n<2)return cities.map(function(_,i){return i;});
+  function randomTour(){
+    var t=[];for(var i=1;i<n;i++)t.push(i);
+    for(var i=t.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1));var tmp=t[i];t[i]=t[j];t[j]=tmp;}
+    return [0].concat(t);
+  }
+  var pop=[nearestNeighbor(cities,0)];
+  while(pop.length<popSize)pop.push(randomTour());
+  function fitness(t){return tourLength(cities,t);}
+  pop.sort(function(a,b){return fitness(a)-fitness(b);});
+  var best=pop[0].slice(),bestLen=fitness(best);
+  for(var g=0;g<gens;g++){
+    var next=[pop[0].slice(),pop[1].slice()]; // elitism
+    function pick(){
+      var bi=0,bl=Infinity;
+      for(var s=0;s<3;s++){var idx=Math.floor(rnd()*pop.length);var l=fitness(pop[idx]);if(l<bl){bl=l;bi=idx;}}
+      return pop[bi];
+    }
+    while(next.length<popSize){
+      var child=orderCrossover(pick(),pick(),rnd);
+      if(rnd()<0.25&&n>3){ // swap mutation (keep city 0 fixed at position 0 if present there)
+        var i=1+Math.floor(rnd()*(n-1)),j=1+Math.floor(rnd()*(n-1));
+        var tmp=child[i];child[i]=child[j];child[j]=tmp;
+      }
+      // rotate so city 0 first (canonical, length unchanged)
+      var z=child.indexOf(0);if(z>0)child=child.slice(z).concat(child.slice(0,z));
+      next.push(child);
+    }
+    pop=next.sort(function(a,b){return fitness(a)-fitness(b);});
+    var l0=fitness(pop[0]);
+    if(l0<bestLen){best=pop[0].slice();bestLen=l0;}
+  }
+  return best;
+}
+function mstLength(cities){ // Prim — lower bound reference
+  var n=cities.length;if(n<2)return 0;
+  var inTree=new Array(n).fill(false),minD=new Array(n).fill(Infinity);
+  minD[0]=0;var total=0;
+  for(var k=0;k<n;k++){
+    var u=-1,best=Infinity;
+    for(var i=0;i<n;i++)if(!inTree[i]&&minD[i]<best){best=minD[i];u=i;}
+    inTree[u]=true;total+=best;
+    for(var j=0;j<n;j++)if(!inTree[j]){var d=dist(cities[u],cities[j]);if(d<minD[j])minD[j]=d;}
+  }
+  return total;
+}
+
+/* Taiwan presets: approx lon/lat -> planar x/y (約略投影，示意) */
+var TAIWAN=[
+ ["台北",121.56,25.03],["新北（板橋）",121.46,25.01],["基隆",121.74,25.13],["桃園",121.30,24.99],
+ ["新竹",120.97,24.80],["苗栗",120.82,24.56],["台中",120.68,24.14],["彰化",120.54,24.08],
+ ["南投",120.68,23.91],["雲林（斗六）",120.54,23.71],["嘉義",120.45,23.48],["台南",120.20,22.99],
+ ["高雄",120.31,22.62],["屏東",120.49,22.67],["宜蘭",121.75,24.76],["花蓮",121.60,23.98],
+ ["台東",121.14,22.76],["澎湖（馬公）",119.57,23.57],["金門",118.32,24.43],["連江（馬祖）",119.95,26.15]
+];
+function taiwanCities(){
+  return TAIWAN.map(function(c){
+    return {name:c[0],x:(c[1]-118.0)*180,y:(26.4-c[2])*200};
+  });
+}
+function randomCities(n,seed){
+  var rnd=mulberry32(seed==null?Math.floor(Math.random()*1e9):seed);
+  var out=[];
+  for(var i=0;i<n;i++)out.push({name:"城市 "+(i+1),x:40+rnd()*680,y:40+rnd()*540});
+  return out;
+}
+
+/* ===== race state ===== */
+var ALGOS=[
+ {key:"nn",name:"最近鄰居 NN",color:"#38bdf8"},
+ {key:"twoopt",name:"2-opt",color:"#4ade80"},
+ {key:"sa",name:"模擬退火 SA",color:"#f59e0b"},
+ {key:"ga",name:"基因演算法 GA",color:"#f472b6"}
+];
+var state={cities:[],runners:{},running:false,speedMul:4,tick:0};
+function makeRunner(key){
+  var cities=state.cities,n=cities.length;
+  var base=n?nearestNeighbor(cities,0):[];
+  var r={key:key,tour:base.slice(),length:tourLength(cities,base),done:false,iters:0};
+  if(key==="nn"){r.done=true;}
+  if(key==="sa"){
+    r.rnd=mulberry32(20261214);r.cur=base.slice();r.curLen=r.length;
+    r.totalIters=60000;r.T0=Math.max(1,r.length*0.02);
+  }
+  if(key==="ga"){
+    // incremental GA: reuse geneticAlgorithm in chunks with evolving seed is wasteful;
+    // keep a population here and evolve one generation per step
+    var rnd=mulberry32(777);r.rnd=rnd;r.gen=0;r.totalGen=300;
+    r.pop=[base.slice()];
+    while(r.pop.length<40){
+      var t=[];for(var i=1;i<n;i++)t.push(i);
+      for(var i2=t.length-1;i2>0;i2--){var j=Math.floor(rnd()*(i2+1));var tmp=t[i2];t[i2]=t[j];t[j]=tmp;}
+      r.pop.push([0].concat(t));
+    }
+  }
+  return r;
+}
+function resetRace(){
+  state.runners={};state.tick=0;state.running=false;
+  ALGOS.forEach(function(a){state.runners[a.key]=makeRunner(a.key);});
+  var btn=document.getElementById("btnRun");
+  if(btn)btn.textContent="▶ 開始競賽";
+  refresh();
+}
+function stepRunner(r){
+  var cities=state.cities,n=cities.length;
+  if(r.done||n<4){r.done=true;return;}
+  if(r.key==="twoopt"){
+    var improved=false;
+    for(var s=0;s<6;s++){if(twoOptImproveOnce(cities,r.tour)){improved=true;r.iters++;}else break;}
+    r.length=tourLength(cities,r.tour);
+    if(!improved)r.done=true;
+  }else if(r.key==="sa"){
+    var batch=900;
+    for(var it=0;it<batch&&r.iters<r.totalIters;it++,r.iters++){
+      var T=r.T0*Math.pow(0.0005,r.iters/r.totalIters);
+      var i=1+Math.floor(r.rnd()*(n-1)),j=1+Math.floor(r.rnd()*(n-1));
+      if(i===j)continue;if(i>j){var tmp=i;i=j;j=tmp;}
+      var cand=r.cur.slice();
+      var seg=cand.slice(i,j+1).reverse();
+      for(var k=0;k<seg.length;k++)cand[i+k]=seg[k];
+      var candLen=tourLength(cities,cand),delta=candLen-r.curLen;
+      if(delta<0||r.rnd()<Math.exp(-delta/Math.max(T,1e-9))){
+        r.cur=cand;r.curLen=candLen;
+        if(candLen<r.length){r.tour=cand.slice();r.length=candLen;}
+      }
+    }
+    if(r.iters>=r.totalIters)r.done=true;
+  }else if(r.key==="ga"){
+    // one generation (same operators as geneticAlgorithm)
+    var rnd=r.rnd;
+    function fit(t){return tourLength(cities,t);}
+    r.pop.sort(function(a,b){return fit(a)-fit(b);});
+    if(fit(r.pop[0])<r.length){r.tour=r.pop[0].slice();r.length=fit(r.pop[0]);}
+    var next=[r.pop[0].slice(),r.pop[1].slice()];
+    function pick(){var bi=0,bl=Infinity;for(var s=0;s<3;s++){var idx=Math.floor(rnd()*r.pop.length);var l=fit(r.pop[idx]);if(l<bl){bl=l;bi=idx;}}return r.pop[bi];}
+    while(next.length<r.pop.length){
+      var child=orderCrossover(pick(),pick(),rnd);
+      if(rnd()<0.25){var i=1+Math.floor(rnd()*(n-1)),j=1+Math.floor(rnd()*(n-1));var tmp=child[i];child[i]=child[j];child[j]=tmp;}
+      var z=child.indexOf(0);if(z>0)child=child.slice(z).concat(child.slice(0,z));
+      next.push(child);
+    }
+    r.pop=next;r.gen++;r.iters=r.gen;
+    if(r.gen>=r.totalGen)r.done=true;
+  }
+}
+function stepRace(){
+  state.tick++;
+  ALGOS.forEach(function(a){stepRunner(state.runners[a.key]);});
+  if(ALGOS.every(function(a){return state.runners[a.key].done;}))state.running=false;
+  refresh();
+}
+function bestRunner(){
+  var best=null;
+  ALGOS.forEach(function(a){var r=state.runners[a.key];if(r&&(!best||r.length<best.length))best=r;});
+  return best;
+}
+function setCities(cities){
+  state.cities=cities.slice(0,60);
+  resetRace();
+}
+function addCity(x,y,name){
+  if(state.cities.length>=60)return false;
+  state.cities.push({name:name||("城市 "+(state.cities.length+1)),x:x,y:y});
+  resetRace();
+  return true;
+}
+
+/* ===== rendering ===== */
+function ctxOf(id){var c=document.getElementById(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function viewTransform(){
+  var cv=document.getElementById("cv");var W=cv?cv.width:760,H=cv?cv.height:620;
+  if(!state.cities.length)return{scale:1,ox:0,oy:0,W:W,H:H};
+  var xs=state.cities.map(function(c){return c.x;}),ys=state.cities.map(function(c){return c.y;});
+  var minX=Math.min.apply(null,xs),maxX=Math.max.apply(null,xs);
+  var minY=Math.min.apply(null,ys),maxY=Math.max.apply(null,ys);
+  var pad=46,sx=(W-pad*2)/Math.max(1,maxX-minX),sy=(H-pad*2)/Math.max(1,maxY-minY);
+  var s=Math.min(sx,sy);
+  return{scale:s,ox:pad-minX*s+(W-pad*2-(maxX-minX)*s)/2,oy:pad-minY*s+(H-pad*2-(maxY-minY)*s)/2,W:W,H:H};
+}
+function draw(){
+  var cv=document.getElementById("cv"),g=ctxOf("cv");if(!g||!cv)return;
+  var vt=viewTransform();g.clearRect(0,0,vt.W,vt.H);
+  function P(c){return[vt.ox+c.x*vt.scale,vt.oy+c.y*vt.scale];}
+  var best=bestRunner();
+  ALGOS.forEach(function(a){
+    var r=state.runners[a.key];if(!r||r.tour.length<2)return;
+    var isBest=best&&r.key===best.key;
+    g.strokeStyle=a.color;g.globalAlpha=isBest?0.95:0.35;g.lineWidth=isBest?3.4:1.6;
+    g.beginPath();
+    r.tour.forEach(function(ci,k){var p=P(state.cities[ci]);if(k===0)g.moveTo(p[0],p[1]);else g.lineTo(p[0],p[1]);});
+    g.closePath();g.stroke();g.globalAlpha=1;
+  });
+  state.cities.forEach(function(c,i){
+    var p=P(c);
+    g.fillStyle=i===0?"#facc15":"#e2e8f0";
+    g.beginPath();g.arc(p[0],p[1],i===0?7:5,0,7);g.fill();
+    g.strokeStyle="#0c1222";g.lineWidth=1.6;g.stroke();
+    if(state.cities.length<=24){
+      g.fillStyle="#cbd5e1";g.font="12px system-ui";g.textAlign="left";
+      g.fillText(c.name||(""+i),p[0]+8,p[1]-6);
+    }
+  });
+  if(!state.cities.length){
+    g.fillStyle="#94a3b8";g.font="16px system-ui";g.textAlign="center";
+    g.fillText("點按地圖新增城市，或按「隨機城市」／「台灣城市預設」",vt.W/2,vt.H/2);
+  }
+}
+function drawChart(){
+  var cv=document.getElementById("cvChart"),g=ctxOf("cvChart");if(!g||!cv)return;
+  var W=cv.width,H=cv.height;g.clearRect(0,0,W,H);
+  var vals=ALGOS.map(function(a){return state.runners[a.key]?state.runners[a.key].length:0;});
+  var maxV=Math.max.apply(null,vals.concat([1]));
+  var bw=(W-70)/4;
+  ALGOS.forEach(function(a,i){
+    var v=vals[i],h=(H-80)*(v/maxV),x=45+i*bw+8,y=H-48-h;
+    g.fillStyle=a.color;g.fillRect(x,y,bw-16,h);
+    g.fillStyle="#e2e8f0";g.font="13px system-ui";g.textAlign="center";
+    g.fillText(v?v.toFixed(0):"–",x+(bw-16)/2,y-6);
+    g.fillStyle="#94a3b8";g.font="12px system-ui";
+    g.fillText(a.name.split(" ")[0],x+(bw-16)/2,H-28);
+  });
+  var lb=mstLength(state.cities);
+  if(lb>0){
+    var ly=H-48-(H-80)*(lb/maxV);
+    g.strokeStyle="#facc15";g.setLineDash([6,5]);g.beginPath();g.moveTo(35,ly);g.lineTo(W-10,ly);g.stroke();g.setLineDash([]);
+    g.fillStyle="#facc15";g.font="12px system-ui";g.textAlign="left";
+    g.fillText("MST 下界 "+lb.toFixed(0),38,ly-6);
+  }
+}
+function fmt(id,v){var e=document.getElementById(id);if(e)e.textContent=v;}
+function refresh(){
+  draw();drawChart();
+  var best=bestRunner(),tbody=document.getElementById("tbody");
+  if(tbody){
+    tbody.innerHTML=ALGOS.map(function(a){
+      var r=state.runners[a.key];
+      var gap=best&&best.length>0?((r.length/best.length-1)*100).toFixed(1)+"%":"–";
+      var cls=best&&r.key===best.key?" class='best'":"";
+      return "<tr"+cls+"><td><span class='dot' style='background:"+a.color+"'></span>"+a.name+"</td>"+
+        "<td>"+(r.length?r.length.toFixed(1):"–")+"</td><td>+"+gap+"</td>"+
+        "<td>"+(r.done?"完成 ✓":"進行中…")+"</td></tr>";
+    }).join("");
+  }
+  var lb=mstLength(state.cities);
+  if(best&&lb>0){
+    fmt("boundInfo","最小生成樹下界 ≈ "+lb.toFixed(1)+"（示意單位）；目前最佳 "+best.length.toFixed(1)+
+      "，距下界 "+((best.length/lb-1)*100).toFixed(1)+"% —— 真最佳解介於兩者之間（啟發式不保證最佳解）。");
+  }else fmt("boundInfo","");
+  var doneCount=ALGOS.filter(function(a){return state.runners[a.key]&&state.runners[a.key].done;}).length;
+  fmt("status",state.cities.length+" 個城市 · 第 "+state.tick+" 步 · "+doneCount+"/4 種演算法完成"+
+    (best?(" · 目前最佳："+ALGOS.filter(function(a){return a.key===best.key;})[0].name+"（"+best.length.toFixed(1)+"）"):""));
+}
+
+/* ===== UI ===== */
+function $(id){return document.getElementById(id);}
+function bind(){
+  $("rngN").oninput=function(){fmt("nVal",this.value);};
+  $("btnRandom").onclick=function(){setCities(randomCities(+$("rngN").value));};
+  $("btnTaiwan").onclick=function(){setCities(taiwanCities());fmt("nVal",state.cities.length);$("rngN").value=state.cities.length;};
+  $("btnClear").onclick=function(){setCities([]);};
+  $("btnRun").onclick=function(){
+    if(ALGOS.every(function(a){return state.runners[a.key].done;}))resetRace();
+    state.running=!state.running;
+    this.textContent=state.running?"⏸ 暫停競賽":"▶ 開始競賽";
+  };
+  $("btnStep").onclick=function(){state.running=false;$("btnRun").textContent="▶ 開始競賽";stepRace();};
+  $("btnResetRace").onclick=function(){resetRace();};
+  $("rngSpeed").oninput=function(){fmt("speedVal",this.value);state.speedMul=+this.value;};
+  $("cv").addEventListener("click",function(e){
+    var cv=$("cv"),rect=cv.getBoundingClientRect?cv.getBoundingClientRect():{left:0,top:0,width:cv.width,height:cv.height};
+    var px=(e.clientX-rect.left)/rect.width*cv.width,py=(e.clientY-rect.top)/rect.height*cv.height;
+    var vt=viewTransform();
+    if(!state.cities.length){addCity(px,py);return;}
+    addCity((px-vt.ox)/vt.scale,(py-vt.oy)/vt.scale);
+  });
+}
+setCities(randomCities(20,20261214));bind();refresh();
+
+function frame(){
+  if(state.running){for(var i=0;i<state.speedMul;i++)stepRace();}
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+}
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+
+window.__app={state:state,dist:dist,tourLength:tourLength,isPermutation:isPermutation,
+  nearestNeighbor:nearestNeighbor,twoOpt:twoOpt,twoOptImproveOnce:twoOptImproveOnce,
+  simulatedAnnealing:simulatedAnnealing,geneticAlgorithm:geneticAlgorithm,
+  orderCrossover:orderCrossover,mstLength:mstLength,randomCities:randomCities,
+  taiwanCities:taiwanCities,setCities:setCities,addCity:addCity,
+  resetRace:resetRace,stepRace:stepRace,bestRunner:bestRunner,ALGOS:ALGOS};
+</script></body></html>
